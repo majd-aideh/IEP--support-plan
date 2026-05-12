@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منصة مصمم خطط التعليم الفردية - مجمع زايد</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f1f5f9; min-height: 100vh; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(8px); border: 1px solid #e2e8f0; }
+        #document-preview { width: 100%; max-width: 210mm; min-height: 297mm; padding: 15mm; margin: 1rem auto; background: white; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        .table-professional { width: 100%; border-collapse: collapse; }
+        .table-professional th, .table-professional td { border: 1px solid #1e293b; padding: 10px; text-align: right; font-size: 14px; }
+        .table-professional th { background: #f8fafc; }
+        .loader { border: 3px solid #f3f3f3; border-top: 3px solid #2563eb; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @media print { .no-print { display: none !important; } #document-preview { box-shadow: none; margin: 0; width: 100%; } }
+    </style>
+</head>
+<body class="p-2 md:p-6">
+    <div class="max-w-5xl mx-auto">
+        <header class="no-print mb-8 text-center">
+            <h2 class="text-xl font-bold text-blue-900 mb-2">مجمع زايد التعليمي - سهيلة</h2>
+            <div class="glass-card p-6 rounded-2xl shadow-sm">
+                <h1 class="text-2xl font-bold text-slate-800">مصمم خطط التعليم الفردية الاحترافي</h1>
+                <p class="text-blue-600 text-sm mt-1">تطوير: م. مجد رسمي أحمد</p>
+            </div>
+        </header>
+
+        <main class="no-print glass-card p-6 rounded-2xl mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-slate-500 mb-1">اسم الطالب</label>
+                    <input type="text" id="student-name" class="w-full p-2.5 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">الرمز التعريفي</label>
+                    <input type="text" id="student-id" class="w-full p-2.5 border rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">المرحلة</label>
+                    <select id="grade-level" class="w-full p-2.5 border rounded-lg">
+                        <option>الروضة</option><option>الحلقة الأولى</option><option>الحلقة الثانية</option><option>الحلقة الثالثة</option>
+                    </select>
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-slate-500 mb-1">مجال الدعم</label>
+                    <select id="support-area" class="w-full p-2.5 border rounded-lg">
+                        <option>صعوبات تعلم محددة</option><option>اضطراب طيف التوحد</option><option>الدعم السلوكي</option><option>فرط الحركة وتشتت الانتباه</option>
+                    </select>
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-slate-500 mb-1">وصف الحالة</label>
+                    <textarea id="student-description" rows="1" class="w-full p-2 border rounded-lg"></textarea>
+                </div>
+            </div>
+
+            <div class="mt-6 flex flex-wrap gap-3">
+                <button id="generate-btn" class="bg-blue-600 text-white px-8 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-blue-700 transition-all">
+                    <span>توليد الخطة</span>
+                    <div id="btn-loader" class="loader hidden"></div>
+                </button>
+                <div id="export-actions" class="hidden flex gap-2">
+                    <button onclick="downloadPDF()" class="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-bold">PDF</button>
+                    <button onclick="downloadPNG()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-bold">صورة</button>
+                    <button onclick="downloadExcel()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-bold">Excel</button>
+                </div>
+            </div>
+        </main>
+
+        <div id="document-preview" class="overflow-x-auto">
+            <div class="text-center py-20 text-slate-300 italic">بانتظار البيانات لتوليد الخطة...</div>
+        </div>
+    </div>
+
+    <script>
+        let sessionKey = ""; 
+
+        // طلب المفتاح عند التحميل إذا لم يكن مسجلاً
+        window.onload = () => {
+            sessionKey = localStorage.getItem('gemini_key') || prompt("يرجى إدخال مفتاح Gemini API للمتابعة:");
+            if(sessionKey) localStorage.setItem('gemini_key', sessionKey);
+        };
+
+        const generateBtn = document.getElementById('generate-btn');
+        const docPreview = document.getElementById('document-preview');
+
+        async function makeApiCall(prompt) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${sessionKey}`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
+            });
+            const result = await response.json();
+            return JSON.parse(result.candidates[0].content.parts[0].text);
+        }
+
+        generateBtn.addEventListener('click', async () => {
+            if(!sessionKey) { alert("المفتاح مطلوب!"); return; }
+            const sName = document.getElementById('student-name').value;
+            if(!sName) { alert("اسم الطالب مطلوب"); return; }
+
+            generateBtn.disabled = true;
+            document.getElementById('btn-loader').classList.remove('hidden');
+
+            const prompt = `صمم خطة IEP احترافية باللغة العربية للطالب ${sName} في مجال ${document.getElementById('support-area').value}. الوصف: ${document.getElementById('student-description').value}. ارجع النتيجة كـ JSON يحتوي على schoolYear, professionalProfile, strengths[], barriers[], smartGoals[{domain, goal, indicator, targetDate}], strategies[{type, details}], accommodations, modifications, reviewDate.`;
+
+            try {
+                const data = await makeApiCall(prompt);
+                renderPlan(data, sName);
+                document.getElementById('export-actions').classList.remove('hidden');
+            } catch (e) { alert("خطأ في الاتصال"); } 
+            finally {
+                generateBtn.disabled = false;
+                document.getElementById('btn-loader').classList.add('hidden');
+            }
+        });
+
+        function renderPlan(data, name) {
+            docPreview.innerHTML = `
+                <div class="border-b-2 pb-4 mb-6 flex justify-between">
+                    <div class="text-right"><h2 class="font-bold">مجمع زايد التعليمي</h2><p class="text-xs">وحدة التربية الخاصة</p></div>
+                    <div class="text-left text-xs">${data.schoolYear}</div>
+                </div>
+                <h3 class="text-center font-bold text-xl mb-6">خطة دعم التعليم الفردية</h3>
+                <table class="table-professional mb-6">
+                    <tr><th>الاسم</th><td>${name}</td><th>الرمز</th><td>${document.getElementById('student-id').value}</td></tr>
+                    <tr><th>المجال</th><td colspan="3">${document.getElementById('support-area').value}</td></tr>
+                </table>
+                <div class="mb-4"><strong>الملف التربوي:</strong> <p class="text-sm">${data.professionalProfile}</p></div>
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="bg-green-50 p-3 rounded"><strong>القوة:</strong> <ul class="text-xs list-disc pr-4">${data.strengths.map(s => `<li>${s}</li>`).join('')}</ul></div>
+                    <div class="bg-red-50 p-3 rounded"><strong>التحديات:</strong> <ul class="text-xs list-disc pr-4">${data.barriers.map(b => `<li>${b}</li>`).join('')}</ul></div>
+                </div>
+                <table class="table-professional mb-6">
+                    <thead><tr><th>المجال</th><th>الهدف</th><th>المؤشر</th></tr></thead>
+                    <tbody>${data.smartGoals.map(g => `<tr><td>${g.domain}</td><td>${g.goal}</td><td>${g.indicator}</td></tr>`).join('')}</tbody>
+                </table>
+                <div class="text-xs italic text-slate-500 mt-10">تاريخ المراجعة: ${data.reviewDate}</div>
+            `;
+        }
+
+        async function downloadPDF() {
+            const { jsPDF } = window.jspdf;
+            const canvas = await html2canvas(docPreview, { scale: 2 });
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+            pdf.save('IEP_Plan.pdf');
+        }
+        async function downloadPNG() {
+            const canvas = await html2canvas(docPreview, { scale: 3 });
+            const link = document.createElement('a');
+            link.download = 'IEP_Plan.png'; link.href = canvas.toDataURL(); link.click();
+        }
+        function downloadExcel() {
+            const ws = XLSX.utils.json_to_sheet([{ student: document.getElementById('student-name').value, area: document.getElementById('support-area').value }]);
+            const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "IEP");
+            XLSX.writeFile(wb, "IEP_Data.xlsx");
+        }
+    </script>
+</body>
+</html>
